@@ -47,8 +47,7 @@ contract SettleFlowSessionTest is Test {
     uint256 public constant MAX_FEE = 1 gwei;
 
     uint256 public constant RESERVED_GAS_COST =
-        (CALL_GAS_LIMIT + VERIFICATION_GAS_LIMIT + PRE_VERIFICATION_GAS) *
-            MAX_FEE;
+        (CALL_GAS_LIMIT + VERIFICATION_GAS_LIMIT + PRE_VERIFICATION_GAS) * MAX_FEE;
 
     bytes32 public constant APPROVAL_ID = keccak256("invoice-001");
 
@@ -77,54 +76,28 @@ contract SettleFlowSessionTest is Test {
 
         dueDate = block.timestamp + 30 days;
 
-        _authorize(
-            MAX_INVOICE_AMOUNT,
-            MAX_INVOICE_VALUE,
-            MAX_INVOICE_COUNT,
-            MAX_GAS_COST,
-            GAS_BUDGET
-        );
+        _authorize(MAX_INVOICE_AMOUNT, MAX_INVOICE_VALUE, MAX_INVOICE_COUNT, MAX_GAS_COST, GAS_BUDGET);
     }
 
     // ==========================================
     // Helpers
     // ==========================================
 
-    function _authorize(
-        uint256 maxAmount,
-        uint256 maxValue,
-        uint256 maxCount,
-        uint256 maxGasCost,
-        uint256 gasBudget
-    ) internal {
+    function _authorize(uint256 maxAmount, uint256 maxValue, uint256 maxCount, uint256 maxGasCost, uint256 gasBudget)
+        internal
+    {
         vm.prank(owner);
 
         account.authorizeSessionKey(
-            agent,
-            address(invoicePayment),
-            validAfter,
-            validUntil,
-            maxAmount,
-            maxValue,
-            maxCount,
-            maxGasCost,
-            gasBudget
+            agent, address(invoicePayment), validAfter, validUntil, maxAmount, maxValue, maxCount, maxGasCost, gasBudget
         );
     }
 
-    function _approve(
-        bytes32 approvalId,
-        uint256 amount,
-        uint256 invoiceDueDate
-    ) internal {
-        SettleFlowAccount.InvoiceApprovalInput[]
-            memory approvals = new SettleFlowAccount.InvoiceApprovalInput[](1);
+    function _approve(bytes32 approvalId, uint256 amount, uint256 invoiceDueDate) internal {
+        SettleFlowAccount.InvoiceApprovalInput[] memory approvals = new SettleFlowAccount.InvoiceApprovalInput[](1);
 
-        approvals[0] = SettleFlowAccount.InvoiceApprovalInput({
-            approvalId: approvalId,
-            amount: amount,
-            dueDate: invoiceDueDate
-        });
+        approvals[0] =
+            SettleFlowAccount.InvoiceApprovalInput({approvalId: approvalId, amount: amount, dueDate: invoiceDueDate});
 
         vm.prank(owner);
 
@@ -138,30 +111,16 @@ contract SettleFlowSessionTest is Test {
         uint256 amount,
         uint256 invoiceDueDate
     ) internal pure returns (bytes memory) {
-        return
-            abi.encodeCall(
-                SettleFlowAccount.executeSessionInvoice,
-                (sessionKey, version, approvalId, amount, invoiceDueDate)
-            );
+        return abi.encodeCall(
+            SettleFlowAccount.executeSessionInvoice, (sessionKey, version, approvalId, amount, invoiceDueDate)
+        );
     }
 
-    function _invoiceCall(
-        bytes32 approvalId,
-        uint256 amount
-    ) internal view returns (bytes memory) {
-        return
-            _sessionCall(
-                agent,
-                account.sessionVersions(agent),
-                approvalId,
-                amount,
-                dueDate
-            );
+    function _invoiceCall(bytes32 approvalId, uint256 amount) internal view returns (bytes memory) {
+        return _sessionCall(agent, account.sessionVersions(agent), approvalId, amount, dueDate);
     }
 
-    function _buildUserOp(
-        bytes memory callData
-    ) internal view returns (PackedUserOperation memory userOp) {
+    function _buildUserOp(bytes memory callData) internal view returns (PackedUserOperation memory userOp) {
         userOp.sender = address(account);
 
         userOp.nonce = entryPoint.getNonce(address(account), 0);
@@ -170,9 +129,7 @@ contract SettleFlowSessionTest is Test {
 
         userOp.callData = callData;
 
-        userOp.accountGasLimits = bytes32(
-            (VERIFICATION_GAS_LIMIT << 128) | CALL_GAS_LIMIT
-        );
+        userOp.accountGasLimits = bytes32((VERIFICATION_GAS_LIMIT << 128) | CALL_GAS_LIMIT);
 
         userOp.preVerificationGas = PRE_VERIFICATION_GAS;
 
@@ -182,16 +139,14 @@ contract SettleFlowSessionTest is Test {
         userOp.signature = hex"";
     }
 
-    function _signUserOp(
-        PackedUserOperation memory userOp,
-        uint256 privateKey
-    ) internal view returns (PackedUserOperation memory) {
+    function _signUserOp(PackedUserOperation memory userOp, uint256 privateKey)
+        internal
+        view
+        returns (PackedUserOperation memory)
+    {
         bytes32 userOpHash = entryPoint.getUserOpHash(userOp);
 
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(
-            privateKey,
-            userOpHash.toEthSignedMessageHash()
-        );
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(privateKey, userOpHash.toEthSignedMessageHash());
 
         userOp.signature = abi.encodePacked(r, s, v);
 
@@ -207,25 +162,15 @@ contract SettleFlowSessionTest is Test {
     }
 
     function _executeInvoice(bytes32 approvalId, uint256 amount) internal {
-        PackedUserOperation memory userOp = _buildUserOp(
-            _invoiceCall(approvalId, amount)
-        );
+        PackedUserOperation memory userOp = _buildUserOp(_invoiceCall(approvalId, amount));
 
         userOp = _signUserOp(userOp, agentKey);
 
         _submit(userOp);
     }
 
-    function _expectSignatureFailure(
-        PackedUserOperation memory userOp
-    ) internal {
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                IEntryPoint.FailedOp.selector,
-                0,
-                "AA24 signature error"
-            )
-        );
+    function _expectSignatureFailure(PackedUserOperation memory userOp) internal {
+        vm.expectRevert(abi.encodeWithSelector(IEntryPoint.FailedOp.selector, 0, "AA24 signature error"));
 
         _submit(userOp);
     }
@@ -233,20 +178,13 @@ contract SettleFlowSessionTest is Test {
     function _remainingLimits()
         internal
         view
-        returns (
-            uint256 remainingValue,
-            uint256 remainingCount,
-            uint256 remainingGas
-        )
+        returns (uint256 remainingValue, uint256 remainingCount, uint256 remainingGas)
     {
-        (, , , , remainingValue, remainingCount, , remainingGas, ) = account
-            .sessionKeys(agent);
+        (,,,, remainingValue, remainingCount,, remainingGas,) = account.sessionKeys(agent);
     }
 
-    function _isConsumed(
-        bytes32 approvalId
-    ) internal view returns (bool consumed) {
-        (, , , , , consumed) = account.invoiceApprovals(approvalId);
+    function _isConsumed(bytes32 approvalId) internal view returns (bool consumed) {
+        (,,,,, consumed) = account.invoiceApprovals(approvalId);
     }
 
     // ==========================================
@@ -318,13 +256,7 @@ contract SettleFlowSessionTest is Test {
     function test_RejectInvalidGasConfiguration() public {
         vm.expectRevert(SettleFlowAccount.InvalidSessionConfiguration.selector);
 
-        _authorize(
-            MAX_INVOICE_AMOUNT,
-            MAX_INVOICE_VALUE,
-            MAX_INVOICE_COUNT,
-            1 ether,
-            0.01 ether
-        );
+        _authorize(MAX_INVOICE_AMOUNT, MAX_INVOICE_VALUE, MAX_INVOICE_COUNT, 1 ether, 0.01 ether);
     }
 
     function test_RejectInvalidInvoiceConfiguration() public {
@@ -348,14 +280,8 @@ contract SettleFlowSessionTest is Test {
     function test_MerchantCanApproveInvoice() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        (
-            address signer,
-            uint256 version,
-            uint256 amount,
-            uint256 expiry,
-            bool approved,
-            bool consumed
-        ) = account.invoiceApprovals(APPROVAL_ID);
+        (address signer, uint256 version, uint256 amount, uint256 expiry, bool approved, bool consumed) =
+            account.invoiceApprovals(APPROVAL_ID);
 
         assertEq(signer, agent);
         assertEq(version, 1);
@@ -368,42 +294,30 @@ contract SettleFlowSessionTest is Test {
     function test_MerchantCanApproveBatch() public {
         bytes32 secondId = keccak256("invoice-002");
 
-        SettleFlowAccount.InvoiceApprovalInput[]
-            memory approvals = new SettleFlowAccount.InvoiceApprovalInput[](2);
+        SettleFlowAccount.InvoiceApprovalInput[] memory approvals = new SettleFlowAccount.InvoiceApprovalInput[](2);
 
-        approvals[0] = SettleFlowAccount.InvoiceApprovalInput({
-            approvalId: APPROVAL_ID,
-            amount: AMOUNT,
-            dueDate: dueDate
-        });
+        approvals[0] =
+            SettleFlowAccount.InvoiceApprovalInput({approvalId: APPROVAL_ID, amount: AMOUNT, dueDate: dueDate});
 
-        approvals[1] = SettleFlowAccount.InvoiceApprovalInput({
-            approvalId: secondId,
-            amount: 300e6,
-            dueDate: dueDate
-        });
+        approvals[1] = SettleFlowAccount.InvoiceApprovalInput({approvalId: secondId, amount: 300e6, dueDate: dueDate});
 
         vm.prank(owner);
 
         account.approveInvoices(agent, approvals);
 
-        (, , , , bool firstApproved, ) = account.invoiceApprovals(APPROVAL_ID);
+        (,,,, bool firstApproved,) = account.invoiceApprovals(APPROVAL_ID);
 
-        (, , , , bool secondApproved, ) = account.invoiceApprovals(secondId);
+        (,,,, bool secondApproved,) = account.invoiceApprovals(secondId);
 
         assertTrue(firstApproved);
         assertTrue(secondApproved);
     }
 
     function test_AgentCannotApproveInvoice() public {
-        SettleFlowAccount.InvoiceApprovalInput[]
-            memory approvals = new SettleFlowAccount.InvoiceApprovalInput[](1);
+        SettleFlowAccount.InvoiceApprovalInput[] memory approvals = new SettleFlowAccount.InvoiceApprovalInput[](1);
 
-        approvals[0] = SettleFlowAccount.InvoiceApprovalInput({
-            approvalId: APPROVAL_ID,
-            amount: AMOUNT,
-            dueDate: dueDate
-        });
+        approvals[0] =
+            SettleFlowAccount.InvoiceApprovalInput({approvalId: APPROVAL_ID, amount: AMOUNT, dueDate: dueDate});
 
         vm.expectRevert(SettleFlowAccount.Unauthorized.selector);
 
@@ -451,11 +365,7 @@ contract SettleFlowSessionTest is Test {
 
         assertEq(invoicePayment.invoiceCount(), 1);
 
-        (
-            address merchant,
-            uint256 amount,
-            uint256 invoiceDueDate
-        ) = invoicePayment.invoices(1);
+        (address merchant, uint256 amount, uint256 invoiceDueDate) = invoicePayment.invoices(1);
 
         assertEq(merchant, address(account));
         assertEq(amount, AMOUNT);
@@ -463,11 +373,7 @@ contract SettleFlowSessionTest is Test {
 
         assertTrue(_isConsumed(APPROVAL_ID));
 
-        (
-            uint256 remainingValue,
-            uint256 remainingCount,
-            uint256 remainingGas
-        ) = _remainingLimits();
+        (uint256 remainingValue, uint256 remainingCount, uint256 remainingGas) = _remainingLimits();
 
         assertEq(remainingValue, MAX_INVOICE_VALUE - AMOUNT);
 
@@ -487,20 +393,10 @@ contract SettleFlowSessionTest is Test {
     function test_AgentCannotExecuteArbitraryCall() public {
         bytes memory callData = abi.encodeCall(
             SettleFlowAccount.execute,
-            (
-                address(invoicePayment),
-                0,
-                abi.encodeCall(
-                    MockInvoicePayment.createInvoice,
-                    (AMOUNT, dueDate)
-                )
-            )
+            (address(invoicePayment), 0, abi.encodeCall(MockInvoicePayment.createInvoice, (AMOUNT, dueDate)))
         );
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(callData),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(callData), agentKey);
 
         _expectSignatureFailure(userOp);
 
@@ -508,15 +404,9 @@ contract SettleFlowSessionTest is Test {
     }
 
     function test_AgentCannotTransferNativeTokens() public {
-        bytes memory callData = abi.encodeCall(
-            SettleFlowAccount.execute,
-            (attacker, 0.5 ether, bytes(""))
-        );
+        bytes memory callData = abi.encodeCall(SettleFlowAccount.execute, (attacker, 0.5 ether, bytes("")));
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(callData),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(callData), agentKey);
 
         _expectSignatureFailure(userOp);
 
@@ -525,15 +415,9 @@ contract SettleFlowSessionTest is Test {
     }
 
     function test_AgentCannotWithdrawDeposit() public {
-        bytes memory callData = abi.encodeCall(
-            SettleFlowAccount.withdrawDepositTo,
-            (payable(agent), 1 ether)
-        );
+        bytes memory callData = abi.encodeCall(SettleFlowAccount.withdrawDepositTo, (payable(agent), 1 ether));
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(callData),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(callData), agentKey);
 
         _expectSignatureFailure(userOp);
     }
@@ -547,13 +431,7 @@ contract SettleFlowSessionTest is Test {
 
         vm.prank(agent);
 
-        account.executeSessionInvoice(
-            agent,
-            version,
-            APPROVAL_ID,
-            AMOUNT,
-            dueDate
-        );
+        account.executeSessionInvoice(agent, version, APPROVAL_ID, AMOUNT, dueDate);
 
         assertEq(invoicePayment.invoiceCount(), 0);
         assertFalse(_isConsumed(APPROVAL_ID));
@@ -564,10 +442,7 @@ contract SettleFlowSessionTest is Test {
     // ==========================================
 
     function test_RejectUnapprovedInvoice() public {
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)), agentKey);
 
         _expectSignatureFailure(userOp);
     }
@@ -575,10 +450,7 @@ contract SettleFlowSessionTest is Test {
     function test_RejectModifiedInvoiceAmount() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT + 1)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT + 1)), agentKey);
 
         _expectSignatureFailure(userOp);
 
@@ -588,18 +460,10 @@ contract SettleFlowSessionTest is Test {
     function test_RejectModifiedDueDate() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        bytes memory callData = _sessionCall(
-            agent,
-            account.sessionVersions(agent),
-            APPROVAL_ID,
-            AMOUNT,
-            dueDate + 1 days
-        );
+        bytes memory callData =
+            _sessionCall(agent, account.sessionVersions(agent), APPROVAL_ID, AMOUNT, dueDate + 1 days);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(callData),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(callData), agentKey);
 
         _expectSignatureFailure(userOp);
     }
@@ -610,10 +474,7 @@ contract SettleFlowSessionTest is Test {
         _executeInvoice(APPROVAL_ID, AMOUNT);
 
         // A fresh nonce must not allow approval replay.
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)), agentKey);
 
         _expectSignatureFailure(userOp);
 
@@ -627,10 +488,7 @@ contract SettleFlowSessionTest is Test {
 
         account.revokeInvoiceApproval(APPROVAL_ID);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)), agentKey);
 
         _expectSignatureFailure(userOp);
     }
@@ -642,10 +500,7 @@ contract SettleFlowSessionTest is Test {
     function test_RejectRevokedSession() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)), agentKey);
 
         vm.prank(owner);
 
@@ -659,22 +514,13 @@ contract SettleFlowSessionTest is Test {
     function test_RejectStaleSessionVersion() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)), agentKey);
 
         vm.prank(owner);
 
         account.revokeSessionKey(agent);
 
-        _authorize(
-            MAX_INVOICE_AMOUNT,
-            MAX_INVOICE_VALUE,
-            MAX_INVOICE_COUNT,
-            MAX_GAS_COST,
-            GAS_BUDGET
-        );
+        _authorize(MAX_INVOICE_AMOUNT, MAX_INVOICE_VALUE, MAX_INVOICE_COUNT, MAX_GAS_COST, GAS_BUDGET);
 
         assertEq(account.sessionVersions(agent), 3);
 
@@ -684,18 +530,9 @@ contract SettleFlowSessionTest is Test {
     function test_OldApprovalInvalidAfterReauthorization() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        _authorize(
-            MAX_INVOICE_AMOUNT,
-            MAX_INVOICE_VALUE,
-            MAX_INVOICE_COUNT,
-            MAX_GAS_COST,
-            GAS_BUDGET
-        );
+        _authorize(MAX_INVOICE_AMOUNT, MAX_INVOICE_VALUE, MAX_INVOICE_COUNT, MAX_GAS_COST, GAS_BUDGET);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)), agentKey);
 
         _expectSignatureFailure(userOp);
     }
@@ -709,22 +546,13 @@ contract SettleFlowSessionTest is Test {
 
         vm.warp(uint256(validUntil) + 1);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)), agentKey);
 
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                IEntryPoint.FailedOp.selector,
-                0,
-                "AA22 expired or not due"
-            )
-        );
+        vm.expectRevert(abi.encodeWithSelector(IEntryPoint.FailedOp.selector, 0, "AA22 expired or not due"));
 
         _submit(userOp);
 
-        (, , uint256 remainingGas) = _remainingLimits();
+        (,, uint256 remainingGas) = _remainingLimits();
 
         assertEq(remainingGas, GAS_BUDGET);
     }
@@ -732,28 +560,13 @@ contract SettleFlowSessionTest is Test {
     function test_RejectSessionBeforeActivation() public {
         validAfter = uint48(block.timestamp + 1 hours);
 
-        _authorize(
-            MAX_INVOICE_AMOUNT,
-            MAX_INVOICE_VALUE,
-            MAX_INVOICE_COUNT,
-            MAX_GAS_COST,
-            GAS_BUDGET
-        );
+        _authorize(MAX_INVOICE_AMOUNT, MAX_INVOICE_VALUE, MAX_INVOICE_COUNT, MAX_GAS_COST, GAS_BUDGET);
 
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)), agentKey);
 
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                IEntryPoint.FailedOp.selector,
-                0,
-                "AA22 expired or not due"
-            )
-        );
+        vm.expectRevert(abi.encodeWithSelector(IEntryPoint.FailedOp.selector, 0, "AA22 expired or not due"));
 
         _submit(userOp);
     }
@@ -772,28 +585,19 @@ contract SettleFlowSessionTest is Test {
 
         _executeInvoice(APPROVAL_ID, 300e6);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(secondId, 300e6)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(secondId, 300e6)), agentKey);
 
         _expectSignatureFailure(userOp);
 
         assertEq(invoicePayment.invoiceCount(), 1);
 
-        (uint256 remainingValue, , ) = _remainingLimits();
+        (uint256 remainingValue,,) = _remainingLimits();
 
         assertEq(remainingValue, 200e6);
     }
 
     function test_RejectExceededInvoiceCountBudget() public {
-        _authorize(
-            MAX_INVOICE_AMOUNT,
-            MAX_INVOICE_VALUE,
-            1,
-            MAX_GAS_COST,
-            GAS_BUDGET
-        );
+        _authorize(MAX_INVOICE_AMOUNT, MAX_INVOICE_VALUE, 1, MAX_GAS_COST, GAS_BUDGET);
 
         bytes32 secondId = keccak256("invoice-002");
 
@@ -802,14 +606,11 @@ contract SettleFlowSessionTest is Test {
 
         _executeInvoice(APPROVAL_ID, AMOUNT);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(secondId, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(secondId, AMOUNT)), agentKey);
 
         _expectSignatureFailure(userOp);
 
-        (, uint256 remainingCount, ) = _remainingLimits();
+        (, uint256 remainingCount,) = _remainingLimits();
 
         assertEq(remainingCount, 0);
     }
@@ -821,9 +622,7 @@ contract SettleFlowSessionTest is Test {
     function test_RejectExcessiveGasCost() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        PackedUserOperation memory userOp = _buildUserOp(
-            _invoiceCall(APPROVAL_ID, AMOUNT)
-        );
+        PackedUserOperation memory userOp = _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT));
 
         userOp.gasFees = bytes32((uint256(10 gwei) << 128) | uint256(10 gwei));
 
@@ -831,19 +630,13 @@ contract SettleFlowSessionTest is Test {
 
         _expectSignatureFailure(userOp);
 
-        (, , uint256 remainingGas) = _remainingLimits();
+        (,, uint256 remainingGas) = _remainingLimits();
 
         assertEq(remainingGas, GAS_BUDGET);
     }
 
     function test_RejectExceededCumulativeGasBudget() public {
-        _authorize(
-            MAX_INVOICE_AMOUNT,
-            MAX_INVOICE_VALUE,
-            MAX_INVOICE_COUNT,
-            RESERVED_GAS_COST,
-            RESERVED_GAS_COST
-        );
+        _authorize(MAX_INVOICE_AMOUNT, MAX_INVOICE_VALUE, MAX_INVOICE_COUNT, RESERVED_GAS_COST, RESERVED_GAS_COST);
 
         bytes32 secondId = keccak256("invoice-002");
 
@@ -852,14 +645,11 @@ contract SettleFlowSessionTest is Test {
 
         _executeInvoice(APPROVAL_ID, AMOUNT);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(secondId, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(secondId, AMOUNT)), agentKey);
 
         _expectSignatureFailure(userOp);
 
-        (, , uint256 remainingGas) = _remainingLimits();
+        (,, uint256 remainingGas) = _remainingLimits();
 
         assertEq(remainingGas, 0);
     }
@@ -871,10 +661,7 @@ contract SettleFlowSessionTest is Test {
 
         uint256 beneficiaryBefore = beneficiary.balance;
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)), agentKey);
 
         _submit(userOp);
 
@@ -882,11 +669,7 @@ contract SettleFlowSessionTest is Test {
 
         assertFalse(_isConsumed(APPROVAL_ID));
 
-        (
-            uint256 remainingValue,
-            uint256 remainingCount,
-            uint256 remainingGas
-        ) = _remainingLimits();
+        (uint256 remainingValue, uint256 remainingCount, uint256 remainingGas) = _remainingLimits();
 
         assertEq(remainingValue, MAX_INVOICE_VALUE);
         assertEq(remainingCount, MAX_INVOICE_COUNT);
@@ -915,11 +698,7 @@ contract SettleFlowSessionTest is Test {
 
         assertEq(invoicePayment.invoiceCount(), 1);
 
-        (
-            uint256 remainingValue,
-            uint256 remainingCount,
-            uint256 remainingGas
-        ) = _remainingLimits();
+        (uint256 remainingValue, uint256 remainingCount, uint256 remainingGas) = _remainingLimits();
 
         assertEq(remainingValue, MAX_INVOICE_VALUE - AMOUNT);
 
@@ -935,10 +714,7 @@ contract SettleFlowSessionTest is Test {
     function test_RejectUnauthorizedSigner() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)),
-            attackerKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT)), attackerKey);
 
         _expectSignatureFailure(userOp);
     }
@@ -946,27 +722,15 @@ contract SettleFlowSessionTest is Test {
     function test_RejectSessionSignerMismatch() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        bytes memory callData = _sessionCall(
-            attacker,
-            account.sessionVersions(agent),
-            APPROVAL_ID,
-            AMOUNT,
-            dueDate
-        );
+        bytes memory callData = _sessionCall(attacker, account.sessionVersions(agent), APPROVAL_ID, AMOUNT, dueDate);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(callData),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(callData), agentKey);
 
         _expectSignatureFailure(userOp);
     }
 
     function test_RejectMalformedSessionCalldata() public {
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(hex"1234"),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(hex"1234"), agentKey);
 
         _expectSignatureFailure(userOp);
     }
@@ -974,15 +738,9 @@ contract SettleFlowSessionTest is Test {
     function test_RejectTrailingCalldata() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        bytes memory callData = abi.encodePacked(
-            _invoiceCall(APPROVAL_ID, AMOUNT),
-            bytes32(uint256(1))
-        );
+        bytes memory callData = abi.encodePacked(_invoiceCall(APPROVAL_ID, AMOUNT), bytes32(uint256(1)));
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(callData),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(callData), agentKey);
 
         _expectSignatureFailure(userOp);
     }
@@ -990,9 +748,7 @@ contract SettleFlowSessionTest is Test {
     function test_RejectMalformedSessionSignature() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        PackedUserOperation memory userOp = _buildUserOp(
-            _invoiceCall(APPROVAL_ID, AMOUNT)
-        );
+        PackedUserOperation memory userOp = _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT));
 
         userOp.signature = hex"123456";
 
@@ -1006,13 +762,9 @@ contract SettleFlowSessionTest is Test {
     function test_BundleCannotConsumeApprovalTwice() public {
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        PackedUserOperation memory first = _buildUserOp(
-            _invoiceCall(APPROVAL_ID, AMOUNT)
-        );
+        PackedUserOperation memory first = _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT));
 
-        PackedUserOperation memory second = _buildUserOp(
-            _invoiceCall(APPROVAL_ID, AMOUNT)
-        );
+        PackedUserOperation memory second = _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT));
 
         second.nonce = first.nonce + 1;
 
@@ -1029,11 +781,7 @@ contract SettleFlowSessionTest is Test {
         assertEq(invoicePayment.invoiceCount(), 1);
         assertTrue(_isConsumed(APPROVAL_ID));
 
-        (
-            uint256 remainingValue,
-            uint256 remainingCount,
-            uint256 remainingGas
-        ) = _remainingLimits();
+        (uint256 remainingValue, uint256 remainingCount, uint256 remainingGas) = _remainingLimits();
 
         assertEq(remainingValue, MAX_INVOICE_VALUE - AMOUNT);
 
@@ -1043,26 +791,16 @@ contract SettleFlowSessionTest is Test {
     }
 
     function test_BundleCannotExceedGasBudget() public {
-        _authorize(
-            MAX_INVOICE_AMOUNT,
-            MAX_INVOICE_VALUE,
-            MAX_INVOICE_COUNT,
-            RESERVED_GAS_COST,
-            RESERVED_GAS_COST
-        );
+        _authorize(MAX_INVOICE_AMOUNT, MAX_INVOICE_VALUE, MAX_INVOICE_COUNT, RESERVED_GAS_COST, RESERVED_GAS_COST);
 
         bytes32 secondId = keccak256("invoice-002");
 
         _approve(APPROVAL_ID, AMOUNT, dueDate);
         _approve(secondId, AMOUNT, dueDate);
 
-        PackedUserOperation memory first = _buildUserOp(
-            _invoiceCall(APPROVAL_ID, AMOUNT)
-        );
+        PackedUserOperation memory first = _buildUserOp(_invoiceCall(APPROVAL_ID, AMOUNT));
 
-        PackedUserOperation memory second = _buildUserOp(
-            _invoiceCall(secondId, AMOUNT)
-        );
+        PackedUserOperation memory second = _buildUserOp(_invoiceCall(secondId, AMOUNT));
 
         second.nonce = first.nonce + 1;
 
@@ -1074,20 +812,14 @@ contract SettleFlowSessionTest is Test {
         ops[0] = first;
         ops[1] = second;
 
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                IEntryPoint.FailedOp.selector,
-                1,
-                "AA24 signature error"
-            )
-        );
+        vm.expectRevert(abi.encodeWithSelector(IEntryPoint.FailedOp.selector, 1, "AA24 signature error"));
 
         entryPoint.handleOps(ops, payable(beneficiary));
 
         // Entire bundle reverts during validation.
         assertEq(invoicePayment.invoiceCount(), 0);
 
-        (, , uint256 remainingGas) = _remainingLimits();
+        (,, uint256 remainingGas) = _remainingLimits();
 
         assertEq(remainingGas, RESERVED_GAS_COST);
     }
@@ -1096,17 +828,13 @@ contract SettleFlowSessionTest is Test {
     // Fuzz testing
     // ==========================================
 
-    function testFuzz_RejectModifiedApprovedAmount(
-        uint256 modifiedAmount
-    ) public {
+    function testFuzz_RejectModifiedApprovedAmount(uint256 modifiedAmount) public {
         vm.assume(modifiedAmount != AMOUNT);
 
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(_invoiceCall(APPROVAL_ID, modifiedAmount)),
-            agentKey
-        );
+        PackedUserOperation memory userOp =
+            _signUserOp(_buildUserOp(_invoiceCall(APPROVAL_ID, modifiedAmount)), agentKey);
 
         _expectSignatureFailure(userOp);
 
@@ -1114,25 +842,15 @@ contract SettleFlowSessionTest is Test {
         assertFalse(_isConsumed(APPROVAL_ID));
     }
 
-    function testFuzz_RejectModifiedApprovedDueDate(
-        uint256 modifiedDueDate
-    ) public {
+    function testFuzz_RejectModifiedApprovedDueDate(uint256 modifiedDueDate) public {
         vm.assume(modifiedDueDate != dueDate);
 
         _approve(APPROVAL_ID, AMOUNT, dueDate);
 
-        bytes memory callData = _sessionCall(
-            agent,
-            account.sessionVersions(agent),
-            APPROVAL_ID,
-            AMOUNT,
-            modifiedDueDate
-        );
+        bytes memory callData =
+            _sessionCall(agent, account.sessionVersions(agent), APPROVAL_ID, AMOUNT, modifiedDueDate);
 
-        PackedUserOperation memory userOp = _signUserOp(
-            _buildUserOp(callData),
-            agentKey
-        );
+        PackedUserOperation memory userOp = _signUserOp(_buildUserOp(callData), agentKey);
 
         _expectSignatureFailure(userOp);
 
