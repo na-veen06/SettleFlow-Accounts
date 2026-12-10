@@ -25,3 +25,6 @@ docs/
 !.env.example
 *.pem
 *.key
+
+# Local Foundry broadcast artifacts
+/broadcast/
