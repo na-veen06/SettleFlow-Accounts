@@ -1,66 +1,115 @@
-## Foundry
+# SettleFlow Accounts
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+A restricted ERC-4337 smart account designed for merchant-authorized invoice automation on QDay Aevum.
 
-Foundry consists of:
+Main project: [SettleFlow-App](https://github.com/na-veen06/SettleFlow-App)
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
+## Overview
 
-## Documentation
+SettleFlowAccount separates unrestricted owner authority from restricted agent execution.
 
-https://book.getfoundry.sh/
+The owner authorizes exact invoice records and defines session permissions. The execution agent can create only invoices that satisfy those permissions.
 
-## Usage
+## Features
 
-### Build
+- ERC-4337 EntryPoint v0.7 compatibility.
+- Owner-controlled smart account execution.
+- Restricted ECDSA session keys.
+- Session expiration and revocation.
+- Session versioning.
+- Exact invoice approval identifiers.
+- Approval consumption and replay protection.
+- Invoice amount, value and count limits.
+- Per-operation and cumulative gas budgets.
+- EntryPoint deposit management.
 
-```shell
-$ forge build
+## Authorization Model
+
+```mermaid
+flowchart TD
+    O[Merchant Owner] --> S[Smart Account]
+    O --> P[Authorize Session]
+    O --> A[Approve Exact Invoices]
+    P --> S
+    A --> S
+    K[Restricted Agent] --> B[QDay Bundler]
+    B --> E[EntryPoint]
+    E --> S
+    S --> V{Permissions Valid?}
+    V -->|Yes| I[Create Approved Invoice]
+    V -->|No| R[Reject Execution]
 ```
 
-### Test
+The agent cannot authorize its own invoice records, increase its permissions or execute arbitrary token transfers.
 
-```shell
-$ forge test
+## Core Functions
+
+| Function | Responsibility |
+|---|---|
+| execute | Owner or EntryPoint-authorized execution |
+| authorizeSessionKey | Configure restricted agent permissions |
+| revokeSessionKey | Disable a session and invalidate its version |
+| approveInvoices | Authorize exact invoice records |
+| revokeInvoiceApproval | Revoke an unused approval |
+| executeSessionInvoice | Execute an approved invoice through EntryPoint |
+| getDeposit | Read EntryPoint deposit |
+
+Session renewal replaces existing budgets and invalidates approvals associated with previous versions.
+
+## Deployment
+
+| Parameter | Value |
+|---|---|
+| Network | QDay Aevum Testnet |
+| Chain ID | 44005 |
+| Solidity | 0.8.28 |
+| EVM target | Shanghai |
+| EntryPoint | v0.7 |
+
+Smart account address:
+
+```text
+0x5C2C2ff65403705180C51C05d62949CFbB404E48
 ```
 
-### Format
+[View deployed account](https://explorer-test.qday.info/address/0x5C2C2ff65403705180C51C05d62949CFbB404E48)
 
-```shell
-$ forge fmt
+Deployment records: `deployments/qday-aevum.md`.
+
+Deployment script: `script/DeploySettleFlowAccount.s.sol`.
+
+## Installation
+
+```bash
+git clone --recurse-submodules https://github.com/na-veen06/SettleFlow-Accounts.git
+
+cd SettleFlow-Accounts
+
+forge build
 ```
 
-### Gas Snapshots
+## Testing
 
-```shell
-$ forge snapshot
+```bash
+forge test
+
+forge coverage
 ```
 
-### Anvil
+Previously completed test runs passed 65 tests.
 
-```shell
-$ anvil
-```
+The Foundry configuration specifies 1,000 fuzz runs.
 
-### Deploy
+## Current Limitations
 
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
+The demonstrated smart account is deployed for one configured merchant.
 
-### Cast
+Permissionless account factory deployment, automated onboarding and production-grade key infrastructure are future improvements.
 
-```shell
-$ cast <subcommand>
-```
+The account has not received an independent security audit.
 
-### Help
+## Related Repositories
 
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+- [Application](https://github.com/na-veen06/SettleFlow-App)
+- [Invoice Contracts](https://github.com/na-veen06/SettleFlow)
+- [Execution Service](https://github.com/na-veen06/SettleFlow-Execution)
